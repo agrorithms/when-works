@@ -150,6 +150,8 @@ async function runAutoCreate(supabaseAdmin, today, baseUrl) {
                     dateRangeEnd: current.next_window_end,
                     responseDeadline: computeDeadline(effectiveSend, schedule.deadline_days, windowStart),
                     blockedDates: buildBlockedDates(windowStart, current.next_window_end, schedule.excluded_weekdays),
+                    showAvailabilityCounts: schedule.show_availability_counts,
+                    allowPlusOne: schedule.allow_plus_one,
                     accessMode: group.access_mode,
                     ownerParticipantId: group.owner_participant_id,
                     group,

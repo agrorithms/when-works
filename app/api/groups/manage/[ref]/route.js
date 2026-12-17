@@ -192,6 +192,8 @@ export async function POST(request, context) {
             lead_days: body.lead_days ?? null,
             deadline_days: body.deadline_days,
             notify_email: body.notify_email,
+            show_availability_counts: body.show_availability_counts,
+            allow_plus_one: body.allow_plus_one,
         })
         if (configResult.error) {
             return Response.json({ error: configResult.error }, { status: 400 })
