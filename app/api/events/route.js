@@ -160,15 +160,7 @@ export async function POST(request) {
     // schedule payload fails clean (no orphaned event).
     let scheduleConfig = null
     if (group && body.schedule) {
-        const configResult = validateScheduleConfig(group, {
-            excluded_weekdays: body.schedule.excluded_weekdays,
-            send_day_of_month: body.schedule.send_day_of_month ?? null,
-            lead_days: body.schedule.lead_days ?? null,
-            deadline_days: body.schedule.deadline_days,
-            notify_email: body.schedule.notify_email,
-            show_availability_counts: body.schedule.show_availability_counts,
-            allow_plus_one: body.schedule.allow_plus_one,
-        })
+        const configResult = validateScheduleConfig(group, body.schedule)
         if (configResult.error) {
             return Response.json({ error: configResult.error }, { status: 400 })
         }

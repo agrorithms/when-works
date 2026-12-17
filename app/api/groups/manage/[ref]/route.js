@@ -186,15 +186,7 @@ export async function POST(request, context) {
     }
 
     if (body.action === 'update_schedule') {
-        const configResult = validateScheduleConfig(group, {
-            excluded_weekdays: body.excluded_weekdays,
-            send_day_of_month: body.send_day_of_month ?? null,
-            lead_days: body.lead_days ?? null,
-            deadline_days: body.deadline_days,
-            notify_email: body.notify_email,
-            show_availability_counts: body.show_availability_counts,
-            allow_plus_one: body.allow_plus_one,
-        })
+        const configResult = validateScheduleConfig(group, body)
         if (configResult.error) {
             return Response.json({ error: configResult.error }, { status: 400 })
         }

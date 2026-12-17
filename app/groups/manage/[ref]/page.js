@@ -335,7 +335,7 @@ export default function GroupManagePage() {
             leadDays: String(schedule?.lead_days ?? 7),
             deadlineDays: String(schedule?.deadline_days ?? 5),
             notifyEmail: schedule?.notify_email || session?.user?.email || '',
-            showCounts: Boolean(schedule?.show_availability_counts),
+            showAvailabilityCounts: Boolean(schedule?.show_availability_counts),
             allowPlusOne: Boolean(schedule?.allow_plus_one),
             autoEnabled: Boolean(schedule?.auto_schedule_enabled),
             autoTime: schedule?.auto_event_time || '18:00',
@@ -362,7 +362,7 @@ export default function GroupManagePage() {
             lead_days: group.cadence_unit === 'day' ? Number(schedDraft.leadDays) : null,
             deadline_days: Number(schedDraft.deadlineDays),
             notify_email: schedDraft.notifyEmail,
-            show_availability_counts: schedDraft.showCounts,
+            show_availability_counts: schedDraft.showAvailabilityCounts,
             allow_plus_one: schedDraft.allowPlusOne,
             auto_schedule_enabled: schedDraft.autoEnabled,
             auto_event_time: schedDraft.autoTime,
@@ -742,8 +742,8 @@ export default function GroupManagePage() {
                             <label style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginBottom: '0.6rem', color: '#e2e8f0' }}>
                                 <input
                                     type="checkbox"
-                                    checked={schedDraft.showCounts}
-                                    onChange={(e) => setSchedDraft((prev) => ({ ...prev, showCounts: e.target.checked }))}
+                                    checked={schedDraft.showAvailabilityCounts}
+                                    onChange={(e) => setSchedDraft((prev) => ({ ...prev, showAvailabilityCounts: e.target.checked }))}
                                 />
                                 Show availability counts to invitees
                             </label>
