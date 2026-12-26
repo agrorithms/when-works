@@ -43,6 +43,7 @@ async function getOwnedEventsForSession(session) {
         .from('events')
         .select('*')
         .in('id', eventIds)
+        .eq('is_logged', false)
         .order('created_at', { ascending: false })
 
     if (eventsError) {

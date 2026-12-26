@@ -12,6 +12,8 @@ import {
     getGroupSchedule,
     todayDateString,
 } from '../../../../../lib/groups'
+import { logHangout, saveRecap, updateHomeZip } from '../../../../../lib/hangouts'
+import { parseZip } from '../../../../../lib/recap'
 import { normalizeEmail } from '../../../../../lib/participants'
 import {
     validateCadence,
@@ -24,13 +26,15 @@ import { validateAutoScheduleConfig } from '../../../../../lib/autoSchedule'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-// The latest linked event anchors the schedule cursor: it covers the current
-// period, so the first auto window is the following one.
+// The latest linked poll anchors the schedule cursor: it covers the current
+// period, so the first auto window is the following one. Logged hangouts are
+// in the past and never anchor it.
 async function getLatestGroupEvent(supabaseAdmin, groupId) {
     const { data } = await supabaseAdmin
         .from('events')
         .select('id, date_range_start, date_range_end')
         .eq('group_id', groupId)
+        .eq('is_logged', false)
         .order('created_at', { ascending: false })
         .limit(1)
     return data && data.length > 0 ? data[0] : null
@@ -352,6 +356,12 @@ export async function POST(request, context) {
 
         const updates = {}
 
+        const homeZip = parseZip(body.home_zip)
+        if (homeZip.error) {
+            return Response.json({ error: homeZip.error }, { status: 400 })
+        }
+        const homeZipChanged = body.home_zip !== undefined && homeZip.zip !== member.home_zip
+
         if (body.displayName !== undefined) {
             const name = (body.displayName || '').trim().slice(0, 80)
             if (!name) {
@@ -399,15 +409,24 @@ export async function POST(request, context) {
             updates.invited_email = normalized
         }
 
-        if (Object.keys(updates).length === 0) {
+        if (Object.keys(updates).length === 0 && body.home_zip === undefined) {
             return Response.json({ error: 'Nothing to update.' }, { status: 400 })
+        }
+
+        if (homeZipChanged) {
+            try {
+                await updateHomeZip(supabaseAdmin, group, member, homeZip.zip, todayDateString())
+            } catch (zipError) {
+                console.error('[groups] home ZIP update failed:', zipError)
+                return Response.json({ error: 'Could not save the ZIP code.' }, { status: 500 })
+            }
         }
 
         const { data: updated, error: updateError } = await supabaseAdmin
             .from('group_members')
-            .update(updates)
+            .update({ ...updates, home_zip: body.home_zip !== undefined ? homeZip.zip : member.home_zip })
             .eq('id', member.id)
-            .select('id, group_id, participant_id, display_name, invited_email, member_token, removed_at, created_at, participants(email)')
+            .select('id, group_id, participant_id, display_name, invited_email, member_token, removed_at, created_at, home_zip, participants(email)')
             .single()
 
         if (updateError || !updated) {
@@ -435,6 +454,23 @@ export async function POST(request, context) {
         return Response.json({ removed: true })
     }
 
+    if (body.action === 'log_hangout') {
+        const { event, recap, error, status } = await logHangout(supabaseAdmin, group, body, todayDateString())
+        if (error) return Response.json({ error }, { status })
+        return Response.json({ event, recap })
+    }
+
+    if (body.action === 'save_recap') {
+        const event = await getGroupEvent(supabaseAdmin, group, body.eventId)
+        if (!event) {
+            return Response.json({ error: 'Event not found in this group.' }, { status: 404 })
+        }
+
+        const { recap, error, status } = await saveRecap(supabaseAdmin, group, event, body, todayDateString())
+        if (error) return Response.json({ error }, { status })
+        return Response.json({ recap })
+    }
+
     if (body.action === 'set_attendance') {
         const member = await getActiveMember(supabaseAdmin, group, body.memberId)
         if (!member) {
@@ -451,6 +487,18 @@ export async function POST(request, context) {
             return Response.json({ error: 'attended must be true, false, or null.' }, { status: 400 })
         }
 
+        // A saved recap confirmed the whole list; there's no estimate to go back to.
+        if (attended === null) {
+            const { data: recap } = await supabaseAdmin
+                .from('hangout_recaps')
+                .select('outcome')
+                .eq('event_id', event.id)
+                .maybeSingle()
+            if (recap?.outcome === 'happened') {
+                return Response.json({ error: 'Attendance was confirmed in the recap. Edit the recap to change it.' }, { status: 409 })
+            }
+        }
+
         const { data: existingRows } = await supabaseAdmin
             .from('group_event_attendance')
             .select('*')
@@ -461,8 +509,8 @@ export async function POST(request, context) {
         const existing = existingRows && existingRows.length > 0 ? existingRows[0] : null
 
         // Clearing the override deletes the row entirely when there's no
-        // response link left to preserve — auto applies again.
-        if (attended === null && existing && !existing.linked_response_id) {
+        // response link or home ZIP left to preserve — auto applies again.
+        if (attended === null && existing && !existing.linked_response_id && !existing.home_zip) {
             const { error: deleteError } = await supabaseAdmin
                 .from('group_event_attendance')
                 .delete()
@@ -539,7 +587,7 @@ export async function POST(request, context) {
         const existing = existingRows && existingRows.length > 0 ? existingRows[0] : null
 
         // Unlinking with no override left → drop the row.
-        if (!responseId && existing && existing.attended_override === null) {
+        if (!responseId && existing && existing.attended_override === null && !existing.home_zip) {
             const { error: deleteError } = await supabaseAdmin
                 .from('group_event_attendance')
                 .delete()

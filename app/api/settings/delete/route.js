@@ -83,6 +83,26 @@ export async function POST(request) {
             .in('id', ownedEventIds)
     }
 
+    // Groups outlive their organizer, but the home ZIPs they entered must not.
+    if (participant) {
+        const { data: ownedGroups, error: groupsError } = await supabase
+            .from('groups')
+            .select('id')
+            .eq('owner_participant_id', participant.id)
+        const ownedGroupIds = (ownedGroups ?? []).map((group) => group.id)
+
+        const zipResults = ownedGroupIds.length > 0
+            ? await Promise.all([
+                supabase.from('group_members').update({ home_zip: null }).in('group_id', ownedGroupIds),
+                supabase.from('group_event_attendance').update({ home_zip: null }).in('group_id', ownedGroupIds),
+            ])
+            : []
+        // Stop before the participant goes: after that, nothing links to these ZIPs.
+        if (groupsError || zipResults.some((result) => result.error)) {
+            return Response.json({ error: 'Delete failed' }, { status: 500 })
+        }
+    }
+
     // 4. Delete responses to other events, then the participant row itself.
     if (participant) {
         await supabase

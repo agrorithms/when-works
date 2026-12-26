@@ -1,9 +1,11 @@
-// Daily cron (Vercel Cron → vercel.json). Four idempotent tasks, in order:
+// Daily cron (Vercel Cron → vercel.json). Five idempotent tasks, in order:
 //   1. auto-create — group polls whose send date has arrived
 //   2. pre-send notice — 3-day heads-up when the previous poll is unresolved
 //   3. deadline summary — owner email when a poll's deadline has passed
 //   4. auto-schedule — Google Calendar event for opted-in polls stamped by a
 //      summary at least one full day earlier
+//   5. past hangouts — copy home ZIPs, and ask the organizer for a recap the
+//      morning after (one reminder 3 days later)
 // Every cursor/marker mutation is a compare-and-set update, so a double-fired
 // or retried invocation can never create two polls, send two summaries, or
 // create two calendar events.
@@ -28,6 +30,7 @@ import {
     sendOwnerSummaryEmail,
     sendAutoScheduledEmail,
     sendAutoScheduleFailedEmail,
+    sendRecapEmail,
 } from '../../../../lib/email'
 import {
     buildOwnerSummary,
@@ -38,12 +41,16 @@ import {
 import { pickAutoDate, computeInviteBuckets, normalizeEventTime } from '../../../../lib/autoSchedule'
 import { exchangeRefreshToken, insertCalendarEvent } from '../../../../lib/googleCalendar'
 import { recordScheduledDate, hasResolvedRound } from '../../../../lib/hostingRounds'
+import { loadPastHangouts, copyHomeZips, claimRecapEmail, claimRecapReminder } from '../../../../lib/hangouts'
+import { isRecapDue } from '../../../../lib/recap'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const PRESEND_NOTICE_DAYS = 3
 const MAX_SKIPPED_WINDOWS = 48
+const PAST_HANGOUT_DAYS = 30 // how far back task 5 looks, so missed runs catch up
+const RECAP_REMINDER_DAYS = 3
 
 async function runAutoCreate(supabaseAdmin, today, baseUrl) {
     const results = { created: [], skipped: [], errors: [] }
@@ -231,13 +238,8 @@ async function runPresendNotices(supabaseAdmin, today, baseUrl) {
 
             let unresolved = false
             if (previousEvent) {
-                const { data: rounds } = await supabaseAdmin
-                    .from('event_followups')
-                    .select('id')
-                    .eq('event_id', previousEvent.id)
-                    .not('selected_date', 'is', null)
-                    .limit(1)
-                unresolved = !rounds || rounds.length === 0
+                const { resolved } = await hasResolvedRound(supabaseAdmin, previousEvent.id)
+                unresolved = !resolved
             }
 
             if (unresolved) {
@@ -569,6 +571,57 @@ async function runAutoSchedules(supabaseAdmin, today, baseUrl) {
     return results
 }
 
+// Task 5: for hangouts whose date has passed, copy members' current home ZIPs
+// and email the organizer a recap link, then one reminder if it goes unanswered.
+async function runPastHangouts(supabaseAdmin, today, baseUrl) {
+    const results = { asked: [], reminded: [], errors: [] }
+
+    let hangouts
+    try {
+        hangouts = await loadPastHangouts(supabaseAdmin, { since: addDaysStr(today, -PAST_HANGOUT_DAYS), today })
+    } catch (err) {
+        results.errors.push(`past hangouts query: ${err?.message || err}`)
+        return results
+    }
+
+    try {
+        await copyHomeZips(supabaseAdmin, hangouts)
+    } catch (err) {
+        results.errors.push(`home ZIPs: ${err?.message || err}`)
+    }
+
+    for (const { event, round, recap, date } of hangouts) {
+        try {
+            if (!isRecapDue(recap, round, today)) continue
+
+            const isReminder = Boolean(recap?.email_sent_on)
+            if (isReminder && (recap.reminder_sent_on || addDaysStr(recap.email_sent_on, RECAP_REMINDER_DAYS) > today)) continue
+
+            const { data: group } = await supabaseAdmin
+                .from('groups')
+                .select('*')
+                .eq('id', event.group_id)
+                .maybeSingle()
+            const to = group ? await resolveOwnerNotifyEmail(supabaseAdmin, group) : null
+            // Not claimed, so adding an address later still gets the email. The
+            // group page asks for the recap either way.
+            if (!to) continue
+
+            const claimed = isReminder
+                ? await claimRecapReminder(supabaseAdmin, event.id, today)
+                : await claimRecapEmail(supabaseAdmin, event.id, today)
+            if (!claimed) continue
+
+            await sendRecapEmail({ group, event, date, to, baseUrl, isReminder })
+            results[isReminder ? 'reminded' : 'asked'].push({ eventId: event.id, date })
+        } catch (err) {
+            results.errors.push(`event ${event.id} recap email: ${err?.message || err}`)
+        }
+    }
+
+    return results
+}
+
 export async function GET(request) {
     const { authorized, isAdmin } = resolveCronAuth(request)
     if (!authorized) {
@@ -593,7 +646,9 @@ export async function GET(request) {
     const deadlines = await runDeadlineSummaries(supabaseAdmin, today, baseUrl)
     const autoSchedules = await runAutoSchedules(supabaseAdmin, today, baseUrl)
 
-    const errors = [...autoCreate.errors, ...presend.errors, ...deadlines.errors, ...autoSchedules.errors]
+    const pastHangouts = await runPastHangouts(supabaseAdmin, today, baseUrl)
+
+    const errors = [...autoCreate.errors, ...presend.errors, ...deadlines.errors, ...autoSchedules.errors, ...pastHangouts.errors]
     if (errors.length > 0) {
         console.error('[cron/daily] errors:', errors)
     }
@@ -606,6 +661,8 @@ export async function GET(request) {
         deadlineSummaries: deadlines.summarized,
         autoScheduled: autoSchedules.scheduled,
         autoScheduleSkipped: autoSchedules.skipped,
+        recapsAsked: pastHangouts.asked,
+        recapsReminded: pastHangouts.reminded,
         errors,
     })
 }

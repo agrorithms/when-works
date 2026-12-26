@@ -69,6 +69,18 @@ export async function GET() {
                 .select('member_id, sent_at')
                 .eq('event_id', event.id)
 
+            const [{ data: attendance }, { data: recap }] = await Promise.all([
+                supabase
+                    .from('group_event_attendance')
+                    .select('member_id, attended_override, home_zip')
+                    .eq('event_id', event.id),
+                supabase
+                    .from('hangout_recaps')
+                    .select('*')
+                    .eq('event_id', event.id)
+                    .maybeSingle(),
+            ])
+
             const { data: followups } = await supabase
                 .from('event_followups')
                 .select('*')
@@ -88,6 +100,8 @@ export async function GET() {
                 ...event,
                 responses: (responses ?? []).map((row) => exportResponse(row)),
                 poll_invites_sent: invitesSent ?? [],
+                attendance: attendance ?? [],
+                recap: recap ?? null,
                 followups: followupsWithData,
             })
         }
@@ -103,6 +117,18 @@ export async function GET() {
         responses_to_others = (data ?? [])
             .filter((row) => !ownedEventIds.includes(row.event_id))
             .map((row) => exportResponse(row, { ownRow: true }))
+    }
+
+    // Home ZIPs this person entered as an organizer. ZIPs someone else entered
+    // about them are visible only to that organizer, so they're not here.
+    let home_zips_entered = []
+    if (participant) {
+        const { data } = await supabase
+            .from('group_members')
+            .select('group_id, display_name, home_zip, groups!inner(owner_participant_id)')
+            .eq('groups.owner_participant_id', participant.id)
+            .not('home_zip', 'is', null)
+        home_zips_entered = (data ?? []).map(({ group_id, display_name, home_zip }) => ({ group_id, display_name, home_zip }))
     }
 
     // When this person was emailed poll invites, across every group.
@@ -142,6 +168,7 @@ export async function GET() {
         events_owned,
         responses_to_others,
         poll_invites_received,
+        home_zips_entered,
         followup_answers,
     }
 

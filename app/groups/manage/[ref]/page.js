@@ -15,6 +15,7 @@ import {
     maxDeadlineDays,
     previewOccurrences,
 } from '../../../../lib/schedule'
+import HangoutRecap, { RecapForm } from '../../../../components/HangoutRecap'
 import { AUTO_INVITE_SCOPES, AUTO_INVITE_SCOPE_LABELS } from '../../../../lib/autoSchedule'
 
 const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -222,6 +223,8 @@ export default function GroupManagePage() {
     const [editingMemberId, setEditingMemberId] = useState(null)
     const [editMemberName, setEditMemberName] = useState('')
     const [editMemberEmail, setEditMemberEmail] = useState('')
+    const [editMemberZip, setEditMemberZip] = useState('')
+    const [loggingHangout, setLoggingHangout] = useState(false)
     const [removingMemberId, setRemovingMemberId] = useState(null)
 
     const [linkDrafts, setLinkDrafts] = useState({})
@@ -260,6 +263,12 @@ export default function GroupManagePage() {
         }
         load()
     }, [fetchBundle, ref])
+
+    // Recap emails link to #recap-<event id>, which only exists once loaded.
+    useEffect(() => {
+        if (loading || !window.location.hash.startsWith('#recap-')) return
+        document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'center' })
+    }, [loading])
 
     const post = useCallback(async (action, payload = {}) => {
         setActionError('')
@@ -314,10 +323,12 @@ export default function GroupManagePage() {
     const planHref = planNextHref(group, ref)
     const automationActive = Boolean(schedule && !schedule.paused_at)
     const today = getToday()
-    // events[0] is the newest by created_at — the same anchor the save route
-    // uses when creating a schedule, so the preview matches it exactly.
+    // The newest poll by created_at — the same anchor the save route uses when
+    // creating a schedule, so the preview matches it exactly.
+    const newestPoll = events.find((event) => !event.is_logged) ?? null
+    const recapsDue = events.filter((event) => event.recap_due)
     const schedPreview = editingSchedule && schedDraft
-        ? buildSchedulePreview(group, schedDraft, schedule, events[0] ?? null, today)
+        ? buildSchedulePreview(group, schedDraft, schedule, newestPoll, today)
         : null
     const nextDeadlineOn = automationActive
         ? computeDeadline(maxDate(schedule.next_send_on, today), schedule.deadline_days, schedule.next_window_start)
@@ -382,6 +393,7 @@ export default function GroupManagePage() {
         setEditingMemberId(member.id)
         setEditMemberName(member.display_name)
         setEditMemberEmail(member.invited_email || '')
+        setEditMemberZip(member.home_zip || '')
     }
 
     const saveMemberEdit = async (member) => {
@@ -389,6 +401,7 @@ export default function GroupManagePage() {
         if (editMemberName.trim() !== member.display_name) payload.displayName = editMemberName
         const emailChanged = editMemberEmail.trim().toLowerCase() !== (member.invited_email || '')
         if (emailChanged && editMemberEmail.trim()) payload.email = editMemberEmail
+        if (editMemberZip.trim() !== (member.home_zip || '')) payload.home_zip = editMemberZip
         if (Object.keys(payload).length === 1) {
             setEditingMemberId(null)
             return
@@ -934,8 +947,23 @@ export default function GroupManagePage() {
                                                 onChange={(e) => setEditMemberEmail(e.target.value)}
                                                 style={{ marginBottom: 0, flex: '1 1 200px' }}
                                             />
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                className="input-field"
+                                                placeholder="Home ZIP"
+                                                aria-label="Home ZIP (optional)"
+                                                maxLength={5}
+                                                value={editMemberZip}
+                                                onChange={(e) => setEditMemberZip(e.target.value)}
+                                                style={{ marginBottom: 0, flex: '0 1 110px' }}
+                                            />
                                             <button className="button-primary" onClick={() => saveMemberEdit(member)}>Save</button>
                                             <button className="button-secondary" onClick={() => setEditingMemberId(null)}>Cancel</button>
+                                            <p style={{ color: '#64748b', fontSize: '0.78rem', flexBasis: '100%' }}>
+                                                Home ZIP is optional and only you can see it. Changes apply to future hangouts;
+                                                clearing it also removes it from past ones.
+                                            </p>
                                         </div>
                                     ) : (
                                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -996,6 +1024,46 @@ export default function GroupManagePage() {
                         Events planned through this group. Once a date is picked (hosting round) and passes, attendance counts toward scores.
                     </p>
 
+                    {recapsDue.length > 0 && (
+                        <p style={{ color: '#c7d2fe', marginBottom: '0.9rem' }}>
+                            📝 Waiting for a recap:{' '}
+                            {recapsDue.map((event, index) => (
+                                <span key={event.id}>
+                                    {index > 0 && ', '}
+                                    <a href={`#recap-${event.id}`} style={{ color: '#818cf8' }}>{event.title}</a>
+                                </span>
+                            ))}
+                        </p>
+                    )}
+
+                    <div style={{ marginBottom: '0.9rem' }}>
+                        {loggingHangout ? (
+                            <div style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '12px', padding: '1rem' }}>
+                                <h3>Log a hangout</h3>
+                                <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>
+                                    For get-togethers you planned without a poll. Nobody is notified.
+                                </p>
+                                <RecapForm
+                                    needsTitle
+                                    members={members}
+                                    initialAttendedIds={[]}
+                                    today={today}
+                                    error={actionError}
+                                    onSave={async (fields) => {
+                                        const saved = await post('log_hangout', fields)
+                                        if (saved) setLoggingHangout(false)
+                                        return saved
+                                    }}
+                                    onCancel={() => setLoggingHangout(false)}
+                                />
+                            </div>
+                        ) : (
+                            <button className="button-secondary" onClick={() => setLoggingHangout(true)}>
+                                📝 Log a hangout
+                            </button>
+                        )}
+                    </div>
+
                     {events.length === 0 ? (
                         <div className="no-responses" style={{ padding: '1rem 0 0.25rem' }}>
                             <p>No hangouts yet.</p>
@@ -1008,7 +1076,7 @@ export default function GroupManagePage() {
                             {events.map((event) => {
                                 const draft = linkDrafts[event.id] || { memberId: '', responseId: '' }
                                 return (
-                                    <div key={event.id} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '12px', padding: '1rem' }}>
+                                    <div key={event.id} id={`recap-${event.id}`} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '12px', padding: '1rem' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'baseline' }}>
                                             <div>
                                                 <h3 style={{ marginBottom: '0.2rem' }}>📅 {event.title}</h3>
@@ -1019,13 +1087,15 @@ export default function GroupManagePage() {
                                                     {event.countable ? ' · counts toward scores' : ''}
                                                 </p>
                                             </div>
-                                            <Link href={`/respond/${event.slug}`} className="nav-link">
-                                                Open event →
-                                            </Link>
+                                            {!event.is_logged && (
+                                                <Link href={`/respond/${event.slug}`} className="nav-link">
+                                                    Open event →
+                                                </Link>
+                                            )}
                                         </div>
 
                                         {/* Per-member personal links */}
-                                        {members.length > 0 && (
+                                        {members.length > 0 && !event.is_logged && (
                                             <details style={{ marginTop: '0.6rem' }}>
                                                 <summary style={{ color: '#94a3b8', fontSize: '0.85rem', cursor: 'pointer' }}>
                                                     Personal links for this event
@@ -1049,6 +1119,7 @@ export default function GroupManagePage() {
                                             </details>
                                         )}
 
+                                        <HangoutRecap event={event} members={members} today={today} post={post} error={actionError}>
                                         {/* Attendance (past events with a picked date) */}
                                         {event.countable && members.length > 0 && (
                                             <div style={{ marginTop: '0.75rem' }}>
@@ -1129,6 +1200,7 @@ export default function GroupManagePage() {
                                                 )}
                                             </div>
                                         )}
+                                        </HangoutRecap>
                                     </div>
                                 )
                             })}

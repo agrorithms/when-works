@@ -46,6 +46,7 @@ async function getEventBySlug(supabaseAdmin, slug) {
         .from('events')
         .select(PUBLIC_EVENT_FIELDS)
         .eq('slug', slug)
+        .eq('is_logged', false) // logged hangouts have no public page
         .limit(1)
 
     if (error || !data || data.length === 0) return null

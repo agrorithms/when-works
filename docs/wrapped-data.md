@@ -21,13 +21,30 @@ All writes are best-effort (`lib/timingCapture.js`): a failure is logged and nev
 - **Deleted responses** keep their history. If someone was deleted and responded again, they have two response rows; use the earliest confirmation for that participant.
 - **Planned host** is null for automatic scheduling and for calendar events not created from a hosting answer.
 
+- **`outcome = 'unknown'` or no recap row:** nobody confirmed it. Exclude it, or label it as an estimate.
+- **Attendance is confirmed only when the recap's outcome is `happened`.** Otherwise `attended_override` is just the taps the organizer made, and everyone else is an estimate.
+- **"Said they were free but didn't come"** is the closest thing to a flake rate; there is no real RSVP.
+- **Home ZIPs:** use the copy on `group_event_attendance`, never the member's current one, for past distances.
+- **Where it was:** `venue_zip`, or for `place_type = 'home'` the host's copied ZIP when `venue_zip` is null.
+- **Logged hangouts** (`events.is_logged`) have no responses or invites. Leave them out of response stats.
+
+## Captured by the organizer (migration 011)
+
+| Field | Written by | Future stat |
+|---|---|---|
+| `hangout_recaps.outcome`, `occurred_on`, `start_time` | Group page → `save_recap` / `log_hangout` | Hangouts held, cancellations, favourite day and time |
+| `group_event_attendance.attended_override` (every active member) | Same, when it happened | Attendance, streaks, who comes together |
+| `host_member_id`, `place_type`, `venue_name`, `venue_zip` | Same; host prefilled from the planned host | Most frequent host, favourite places |
+| `extra_guests` | Same; prefilled from +1s and non-member responses | Total headcount |
+| `cuisines`, `highlight`, `mvp_member_id`, `album_url` | Same | Top cuisine, highlights, MVP, photo link |
+| `group_members.home_zip` | Group page → `update_member` | Current ZIP only |
+| `group_event_attendance.home_zip` | Daily cron the morning after, saving a recap for a past date, or adding a first ZIP → `copyHomeZips` | Distance travelled |
+
+`save_recap` and the ZIP rules live in `lib/hangouts.js`; options, validation and prefill in `lib/recap.js`.
+
 ## Derived later, so not stored
 
-Day of week, month and season come from the final date. Weather and holidays can be looked up from date and place. Distance will come from the ZIPs in part 2.
-
-## Not built yet (part 2)
-
-Organizer recap (outcome, attendance confirmation, host, place, date and time, cuisine, highlight, MVP, album link, extra guests), member home ZIPs, recap emails, and "Log a hangout".
+Day of week, month and season come from the final date. Weather and holidays can be looked up from date and place. Distance comes from the ZIPs.
 
 ## Decided against
 

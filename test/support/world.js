@@ -97,6 +97,21 @@ export async function createWorld() {
             globalThis.__testSession = session
             return token
         },
+        // Decides the date the way the organizer does: a hosting round.
+        async pickDate(poll, selectedDate) {
+            await world.ok('manageEvent', {
+                params: { token: poll.ref },
+                body: { action: 'create_hosting_round', selectedDate },
+            })
+        },
+        saveRecap: (group, poll, recap) => world.call('manageGroup', {
+            params: { ref: group.ref },
+            body: { action: 'save_recap', eventId: poll.id, ...recap },
+        }),
+        async hangout(group, poll) {
+            const { events } = await world.loadGroup(group)
+            return events.find((event) => event.id === poll.id)
+        },
         runCron: (date) => world.ok('cron', {
             method: 'GET',
             headers: { 'x-admin-password': 'test-admin' },
