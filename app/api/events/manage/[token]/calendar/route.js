@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '../../../../../../lib/supabaseAdmin'
 import { resolveOwnership } from '../../../../../../lib/ownership'
 import { isResponseAvailableOnDate } from '../../../../../../lib/attendance'
 import { insertCalendarEvent } from '../../../../../../lib/googleCalendar'
+import { resolvePlannedHost } from '../../../../../../lib/timingCapture'
 import { recordScheduledDate } from '../../../../../../lib/hostingRounds'
 
 export const dynamic = 'force-dynamic'
@@ -29,7 +30,8 @@ export async function POST(request, context) {
     }
 
     const body = await request.json().catch(() => ({}))
-    const { selectedDate, startTime, timezone } = body
+    // inviteId: set when created from someone's hosting answer — they're the host.
+    const { selectedDate, startTime, timezone, inviteId } = body
 
     if (!selectedDate || !startTime || !timezone) {
         return Response.json({ error: 'Missing selectedDate, startTime, or timezone.' }, { status: 400 })
@@ -85,12 +87,14 @@ export async function POST(request, context) {
     // Generating a calendar event decides the date: record it as a closed
     // round so attendance counts and automation sees the poll as resolved.
     // Best-effort — the Google event exists either way.
+    const hostParticipantId = await resolvePlannedHost(supabaseAdmin, event.id, inviteId)
     const recorded = await recordScheduledDate(supabaseAdmin, {
         eventId: event.id,
         selectedDate,
         timezone,
         calendarEventId: created.eventId,
         calendarPayload: { htmlLink: created.htmlLink, startTime },
+        hostParticipantId,
     })
     if (recorded.error) {
         console.error('[calendar] could not record scheduled date:', recorded.error)

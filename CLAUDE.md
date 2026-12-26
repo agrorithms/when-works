@@ -15,9 +15,10 @@ Next.js scheduling app — users create events, share a link, collect availabili
 npm run dev      # :3000
 npm run build
 npm run lint     # ESLint, next/core-web-vitals
+npm test         # Vitest (add a path to run one file)
 ```
 
-No test suite configured.
+Tests call the real API routes against an in-memory Postgres built from `supabase/migrations/` (`test/support/`). Only Resend, Google and sign-in are faked. Test through routes or the pure functions in `lib/`, not internals.
 
 ## Conventions that will burn you if missed
 
@@ -48,6 +49,7 @@ No test suite configured.
 - `docs/schema.md` — full Supabase table reference
 - `docs/access-control.md` — three-path ownership resolution + RLS policies
 - `docs/response-flow.md` — debounced auto-save, confirmation lock, snapshot/reset
+- `docs/wrapped-data.md` — year-in-review data capture: every field, its writer, how to read it
 - `docs/followups.md` — hosting round flow, timezone normalization
 
 ## Environment Variables
@@ -72,6 +74,6 @@ RESEND_API_KEY                    # Server-only, Resend transactional email
 RESEND_FROM_EMAIL                 # e.g. "When Works <notify@yourdomain>"
 ```
 
-SQL migrations live in `supabase/migrations/` and are run manually in the Supabase SQL editor (see file headers for ordering constraints).
+SQL migrations live in `supabase/migrations/` (committed; the rest of `supabase/` is not) and are run manually in the Supabase SQL editor (see file headers for ordering constraints).
 
 **Two Supabase projects since July 2026**: dev (local) and staging share one Supabase project; production uses a separate one. Test data never touches prod, but every migration must be run in BOTH projects — dev/staging first, prod when the code deploys there. Within each environment, additive migrations still run before the code that needs them deploys, and destructive drops still wait until the referencing code is gone.

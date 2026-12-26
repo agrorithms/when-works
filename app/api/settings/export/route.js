@@ -61,7 +61,12 @@ export async function GET() {
         for (const event of (eventsData ?? [])) {
             const { data: responses } = await supabase
                 .from('responses')
-                .select('*, participants(email)')
+                .select('*, participants(email), response_confirmations(*)')
+                .eq('event_id', event.id)
+
+            const { data: invitesSent } = await supabase
+                .from('event_invites')
+                .select('member_id, sent_at')
                 .eq('event_id', event.id)
 
             const { data: followups } = await supabase
@@ -82,6 +87,7 @@ export async function GET() {
             events_owned.push({
                 ...event,
                 responses: (responses ?? []).map((row) => exportResponse(row)),
+                poll_invites_sent: invitesSent ?? [],
                 followups: followupsWithData,
             })
         }
@@ -92,11 +98,21 @@ export async function GET() {
     if (participant) {
         const { data } = await supabase
             .from('responses')
-            .select('*')
+            .select('*, response_confirmations(*)')
             .eq('participant_id', participant.id)
         responses_to_others = (data ?? [])
             .filter((row) => !ownedEventIds.includes(row.event_id))
             .map((row) => exportResponse(row, { ownRow: true }))
+    }
+
+    // When this person was emailed poll invites, across every group.
+    let poll_invites_received = []
+    if (participant) {
+        const { data } = await supabase
+            .from('event_invites')
+            .select('event_id, sent_at, group_members!inner(participant_id)')
+            .eq('group_members.participant_id', participant.id)
+        poll_invites_received = (data ?? []).map(({ event_id, sent_at }) => ({ event_id, sent_at }))
     }
 
     // Follow-up answers tied to responses_to_others
@@ -125,6 +141,7 @@ export async function GET() {
         profile,
         events_owned,
         responses_to_others,
+        poll_invites_received,
         followup_answers,
     }
 
