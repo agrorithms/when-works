@@ -3,6 +3,7 @@ import { authOptions } from '../../../../../lib/auth'
 import { getSupabaseAdmin } from '../../../../../lib/supabaseAdmin'
 import { resolveOwnership } from '../../../../../lib/ownership'
 import { isResponseAvailableOnDate } from '../../../../../lib/attendance'
+import { restartHangout } from '../../../../../lib/hostingRounds'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -312,6 +313,8 @@ export async function POST(request, context) {
                 { status: 500 }
             )
         }
+
+        await restartHangout(supabaseAdmin, ownership.event_id, selectedDate)
 
         const inviteRows = eligibleResponses.map((response) => ({
             followup_id: round.id,

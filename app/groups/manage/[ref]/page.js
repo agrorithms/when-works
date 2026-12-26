@@ -999,6 +999,18 @@ export default function GroupManagePage() {
                                                         >
                                                             Confirm remove
                                                         </button>
+                                                        {member.home_zip && (
+                                                            <button
+                                                                className="button-secondary"
+                                                                style={{ borderColor: '#ef4444', color: '#fca5a5' }}
+                                                                onClick={async () => {
+                                                                    await post('remove_member', { memberId: member.id, eraseHomeZip: true })
+                                                                    setRemovingMemberId(null)
+                                                                }}
+                                                            >
+                                                                Remove and erase ZIP
+                                                            </button>
+                                                        )}
                                                         <button className="button-secondary" onClick={() => setRemovingMemberId(null)}>
                                                             Keep
                                                         </button>
@@ -1084,7 +1096,7 @@ export default function GroupManagePage() {
                                                     {event.selected_date
                                                         ? `Date: ${formatDate(event.selected_date)}`
                                                         : `Respond by ${formatDate(event.response_deadline)}`}
-                                                    {event.countable ? ' · counts toward scores' : ''}
+                                                    {event.countable ? (event.recap ? ' · counts toward scores' : ' · estimated attendance, not confirmed') : ''}
                                                 </p>
                                             </div>
                                             {!event.is_logged && (

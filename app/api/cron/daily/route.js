@@ -40,7 +40,7 @@ import {
 } from '../../../../lib/ownerNotifications'
 import { pickAutoDate, computeInviteBuckets, normalizeEventTime } from '../../../../lib/autoSchedule'
 import { exchangeRefreshToken, insertCalendarEvent } from '../../../../lib/googleCalendar'
-import { recordScheduledDate, hasResolvedRound } from '../../../../lib/hostingRounds'
+import { recordScheduledDate, hasRecap, hasResolvedRound } from '../../../../lib/hostingRounds'
 import { loadPastHangouts, copyHomeZips, claimRecapEmail, claimRecapReminder } from '../../../../lib/hangouts'
 import { isRecapDue } from '../../../../lib/recap'
 
@@ -283,6 +283,13 @@ async function runDeadlineSummaries(supabaseAdmin, today, baseUrl) {
 
     for (const event of events || []) {
         try {
+            const { answered, error: recapError } = await hasRecap(supabaseAdmin, event.id)
+            if (recapError) {
+                results.errors.push(`event ${event.id} recap-check: ${recapError}`)
+                continue
+            }
+            if (answered) continue
+
             const { data: group } = await supabaseAdmin
                 .from('groups')
                 .select('*')
@@ -394,6 +401,13 @@ async function runAutoSchedules(supabaseAdmin, today, baseUrl) {
                 results.skipped.push({ eventId: event.id, reason: 'auto-scheduling disabled' })
                 continue
             }
+
+            const { answered, error: recapError } = await hasRecap(supabaseAdmin, event.id)
+            if (recapError) {
+                results.errors.push(`event ${event.id} recap-check: ${recapError}`)
+                continue
+            }
+            if (answered) continue
 
             // Owner already picked a date by any path (hosting round, manual
             // generate): the poll is resolved, which is the goal. Skip silently.

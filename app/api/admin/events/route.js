@@ -18,6 +18,7 @@ export async function GET(request) {
         supabaseAdmin
             .from('events')
             .select('*')
+            .eq('is_logged', false)
             .order('created_at', { ascending: false }),
         supabaseAdmin
             .from('responses')

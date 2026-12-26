@@ -8,6 +8,12 @@ export const runtime = 'nodejs'
 
 const VALID_SCOPES = ['profile', 'all']
 
+async function deleteGroupRecaps(supabase, groupIds) {
+    const { data: events, error } = await supabase.from('events').select('id').in('group_id', groupIds)
+    if (error || events.length === 0) return { error }
+    return supabase.from('hangout_recaps').delete().in('event_id', events.map((event) => event.id))
+}
+
 export async function POST(request) {
     const session = await getServerSession(authOptions)
     if (!session?.user?.email) {
@@ -83,7 +89,8 @@ export async function POST(request) {
             .in('id', ownedEventIds)
     }
 
-    // Groups outlive their organizer, but the home ZIPs they entered must not.
+    // Groups outlive their organizer, but the home ZIPs and recaps they entered
+    // must not. Link-only polls in the group aren't in ownedEventIds.
     if (participant) {
         const { data: ownedGroups, error: groupsError } = await supabase
             .from('groups')
@@ -95,6 +102,7 @@ export async function POST(request) {
             ? await Promise.all([
                 supabase.from('group_members').update({ home_zip: null }).in('group_id', ownedGroupIds),
                 supabase.from('group_event_attendance').update({ home_zip: null }).in('group_id', ownedGroupIds),
+                deleteGroupRecaps(supabase, ownedGroupIds),
             ])
             : []
         // Stop before the participant goes: after that, nothing links to these ZIPs.

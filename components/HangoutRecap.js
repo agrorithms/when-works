@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CUISINES, PLACE_TYPES } from '../lib/recap'
+import { CUISINES, PLACE_TYPES, estimateAttendance } from '../lib/recap'
 
 const labelStyle = { display: 'block', color: '#94a3b8', fontSize: '0.85rem', marginBottom: '0.3rem' }
 const fieldStyle = { marginBottom: 0 }
@@ -27,9 +27,12 @@ function formatDate(dateStr) {
 // The details of a hangout that happened. Used for recaps and for logging a
 // hangout with no poll (`needsTitle`). onSave gets the API fields and resolves
 // to true when saved; `error` is the page's message when it didn't.
-export function RecapForm({ members, initial, initialAttendedIds, today, needsTitle = false, error, onSave, onCancel }) {
+// `estimateFor(date)` re-guesses who came when the date changes, until the
+// organizer edits the list themselves.
+export function RecapForm({ members, initial, initialAttendedIds, today, estimateFor, needsTitle = false, error, onSave, onCancel }) {
     const [title, setTitle] = useState('')
     const [attendedIds, setAttendedIds] = useState(initialAttendedIds)
+    const [guessing, setGuessing] = useState(Boolean(estimateFor))
     const [saving, setSaving] = useState(false)
     const [failed, setFailed] = useState(false)
     const [draft, setDraft] = useState({
@@ -47,6 +50,16 @@ export function RecapForm({ members, initial, initialAttendedIds, today, needsTi
     })
 
     const set = (field) => (e) => setDraft((prev) => ({ ...prev, [field]: e.target.value }))
+    const changeDate = (e) => {
+        const date = e.target.value
+        const estimate = guessing ? estimateFor(date) : null
+        if (estimate) setAttendedIds(estimate.attendedMemberIds)
+        setDraft((prev) => ({
+            ...prev,
+            occurred_on: date,
+            ...(estimate ? { extra_guests: String(estimate.extraGuests) } : {}),
+        }))
+    }
     const toggle = (list, value) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value])
 
     const host = members.find((member) => member.id === draft.host_member_id)
@@ -93,7 +106,7 @@ export function RecapForm({ members, initial, initialAttendedIds, today, needsTi
                 <label style={{ flex: '1 1 160px' }}>
                     <span style={labelStyle}>Date *</span>
                     <input type="date" className="input-field" style={fieldStyle} max={today}
-                        value={draft.occurred_on} onChange={set('occurred_on')} />
+                        value={draft.occurred_on} onChange={changeDate} />
                 </label>
                 <label style={{ flex: '1 1 160px' }}>
                     <span style={labelStyle}>Start time</span>
@@ -109,7 +122,10 @@ export function RecapForm({ members, initial, initialAttendedIds, today, needsTi
                         const came = attendedIds.includes(member.id)
                         return (
                             <button key={member.id} type="button" aria-pressed={came} style={chipStyle(came)}
-                                onClick={() => setAttendedIds((prev) => toggle(prev, member.id))}>
+                                onClick={() => {
+                                    setGuessing(false)
+                                    setAttendedIds((prev) => toggle(prev, member.id))
+                                }}>
                                 {came ? '✓' : '✗'} {member.display_name}
                             </button>
                         )
@@ -118,7 +134,11 @@ export function RecapForm({ members, initial, initialAttendedIds, today, needsTi
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.6rem' }}>
                     <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Extra guests</span>
                     <input type="number" min="0" className="input-field" style={{ ...fieldStyle, maxWidth: '90px' }}
-                        value={draft.extra_guests} onChange={set('extra_guests')} />
+                        value={draft.extra_guests}
+                        onChange={(e) => {
+                            setGuessing(false)
+                            set('extra_guests')(e)
+                        }} />
                 </label>
             </div>
 
@@ -255,6 +275,11 @@ export default function HangoutRecap({ event, members, today, post, error, child
                 initial={recap?.outcome === 'happened' ? recap : event.recap_prefill}
                 initialAttendedIds={members.filter((member) => event.attendance?.[member.id]?.attended).map((member) => member.id)}
                 today={today}
+                estimateFor={recap ? null : (date) => estimateAttendance(
+                    // Hosting answers were only about the planned date.
+                    event.responses.map((r) => (date === event.selected_date ? r : { ...r, still_available: null })),
+                    date
+                )}
                 error={error}
                 onSave={async (fields) => {
                     const saved = await save(fields)
@@ -279,9 +304,12 @@ export default function HangoutRecap({ event, members, today, post, error, child
         return (
             <div style={{ marginTop: '0.75rem', display: 'grid', gap: '0.25rem', justifyItems: 'start' }}>
                 <RecapSummary recap={recap} members={members} attendance={event.attendance} />
-                <button type="button" className="button-secondary" style={{ marginTop: '0.4rem' }} onClick={() => setOpen(true)}>
-                    Edit recap
-                </button>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+                    <button type="button" className="button-secondary" onClick={() => setOpen(true)}>Edit recap</button>
+                    <button type="button" className="button-secondary" onClick={() => save({ outcome: 'cancelled' })}>
+                        It was cancelled
+                    </button>
+                </div>
             </div>
         )
     }
@@ -290,7 +318,7 @@ export default function HangoutRecap({ event, members, today, post, error, child
         <>
         <div style={{
             marginTop: '0.75rem',
-            ...(event.recap_due ? { background: '#1e1b4b', borderRadius: '10px', padding: '0.75rem 0.9rem' } : {}),
+            ...(event.recap_due ? { background: '#312e81', borderRadius: '10px', padding: '0.75rem 0.9rem' } : {}),
         }}>
             {!upcoming && (
                 <p style={{ color: event.recap_due ? '#c7d2fe' : '#94a3b8', fontSize: '0.88rem', marginBottom: '0.5rem' }}>

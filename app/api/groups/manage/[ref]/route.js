@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth/next'
 import { authOptions } from '../../../../../lib/auth'
 import { getSupabaseAdmin } from '../../../../../lib/supabaseAdmin'
 import {
+    MEMBER_COLUMNS,
     resolveGroupAccess,
     addMemberToGroup,
     loadGroupBundle,
@@ -422,12 +423,12 @@ export async function POST(request, context) {
             }
         }
 
-        const { data: updated, error: updateError } = await supabaseAdmin
-            .from('group_members')
-            .update({ ...updates, home_zip: body.home_zip !== undefined ? homeZip.zip : member.home_zip })
-            .eq('id', member.id)
-            .select('id, group_id, participant_id, display_name, invited_email, member_token, removed_at, created_at, home_zip, participants(email)')
-            .single()
+        // The ZIP is already saved above, so a ZIP-only change just re-reads.
+        const members = supabaseAdmin.from('group_members')
+        const query = Object.keys(updates).length > 0
+            ? members.update(updates).eq('id', member.id).select(MEMBER_COLUMNS)
+            : members.select(MEMBER_COLUMNS).eq('id', member.id)
+        const { data: updated, error: updateError } = await query.single()
 
         if (updateError || !updated) {
             return Response.json({ error: 'Could not update the member.' }, { status: 500 })
@@ -440,6 +441,16 @@ export async function POST(request, context) {
         const member = await getActiveMember(supabaseAdmin, group, body.memberId)
         if (!member) {
             return Response.json({ error: 'Member not found.' }, { status: 404 })
+        }
+
+        // Removal keeps history, so erasing their ZIP is a separate choice.
+        if (body.eraseHomeZip) {
+            try {
+                await updateHomeZip(supabaseAdmin, group, member, null, todayDateString())
+            } catch (zipError) {
+                console.error('[groups] home ZIP erase failed:', zipError)
+                return Response.json({ error: 'Could not erase the ZIP code, so the member was not removed.' }, { status: 500 })
+            }
         }
 
         const { error: removeError } = await supabaseAdmin
