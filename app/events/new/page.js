@@ -99,6 +99,10 @@ function NewEventPageInner() {
                 if (cancelled || !data?.group) return
                 setGroupInfo({ group: data.group, schedule: data.schedule || null })
                 if (data.schedule) {
+                    // Creating with repeat on overwrites the schedule, so start from
+                    // its options; `prev ||` keeps a tick made while this loaded.
+                    setShowAvailabilityCounts((prev) => prev || data.schedule.show_availability_counts)
+                    setAllowPlusOne((prev) => prev || data.schedule.allow_plus_one)
                     setRepeatWeekdays(data.schedule.excluded_weekdays || [])
                     if (data.schedule.send_day_of_month) setRepeatSendDay(String(data.schedule.send_day_of_month))
                     if (data.schedule.lead_days) setRepeatLeadDays(String(data.schedule.lead_days))
@@ -127,6 +131,9 @@ function NewEventPageInner() {
             lead_days: repeatGroup.cadence_unit === 'day' ? Number(repeatLeadDays) : null,
             deadline_days: Number(repeatDeadlineDays),
             notify_email: repeatEmail,
+            // Automatic polls reuse this poll's own two checkboxes.
+            show_availability_counts: showAvailabilityCounts,
+            allow_plus_one: allowPlusOne,
         })
         if (result.error) return { error: result.error }
         if (!newStartDate || !newEndDate) return { config: result.config }

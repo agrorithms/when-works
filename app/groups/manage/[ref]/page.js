@@ -335,6 +335,8 @@ export default function GroupManagePage() {
             leadDays: String(schedule?.lead_days ?? 7),
             deadlineDays: String(schedule?.deadline_days ?? 5),
             notifyEmail: schedule?.notify_email || session?.user?.email || '',
+            showAvailabilityCounts: Boolean(schedule?.show_availability_counts),
+            allowPlusOne: Boolean(schedule?.allow_plus_one),
             autoEnabled: Boolean(schedule?.auto_schedule_enabled),
             autoTime: schedule?.auto_event_time || '18:00',
             autoTimezone: schedule?.auto_event_timezone || browserTimezone(),
@@ -360,6 +362,8 @@ export default function GroupManagePage() {
             lead_days: group.cadence_unit === 'day' ? Number(schedDraft.leadDays) : null,
             deadline_days: Number(schedDraft.deadlineDays),
             notify_email: schedDraft.notifyEmail,
+            show_availability_counts: schedDraft.showAvailabilityCounts,
+            allow_plus_one: schedDraft.allowPlusOne,
             auto_schedule_enabled: schedDraft.autoEnabled,
             auto_event_time: schedDraft.autoTime,
             auto_event_timezone: schedDraft.autoTimezone,
@@ -575,6 +579,8 @@ export default function GroupManagePage() {
                                     : 'All days offered'}
                                 {' · '}{schedule.deadline_days} day{schedule.deadline_days === 1 ? '' : 's'} to respond
                                 {' · '}notifies {schedule.notify_email}
+                                {schedule.show_availability_counts && ' · shows availability counts'}
+                                {schedule.allow_plus_one && ' · +1s allowed'}
                             </p>
                             <p style={{ color: schedule.auto_schedule_enabled ? '#a7f3d0' : '#64748b', fontSize: '0.82rem', marginTop: '0.35rem' }}>
                                 {schedule.auto_schedule_enabled
@@ -732,6 +738,24 @@ export default function GroupManagePage() {
                                 onChange={(e) => setSchedDraft((prev) => ({ ...prev, notifyEmail: e.target.value }))}
                                 style={{ maxWidth: '320px' }}
                             />
+
+                            <label style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginBottom: '0.6rem', color: '#e2e8f0' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={schedDraft.showAvailabilityCounts}
+                                    onChange={(e) => setSchedDraft((prev) => ({ ...prev, showAvailabilityCounts: e.target.checked }))}
+                                />
+                                Show availability counts to invitees
+                            </label>
+
+                            <label style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginBottom: '1rem', color: '#e2e8f0' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={schedDraft.allowPlusOne}
+                                    onChange={(e) => setSchedDraft((prev) => ({ ...prev, allowPlusOne: e.target.checked }))}
+                                />
+                                Allow attendees to include a +1 in their response
+                            </label>
 
                             {/* Auto-scheduling opt-in. The cron acts on the owner's
                                 Google account, so it needs a Google-mode group and a
