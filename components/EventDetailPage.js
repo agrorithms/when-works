@@ -450,7 +450,7 @@ export default function EventDetailPage({
         )))
     }
 
-    const handleCreateCalendarEvent = async (selectedDate, startTime, timezone) => {
+    const handleCreateCalendarEvent = async (selectedDate, startTime, timezone, inviteId = null) => {
         setCalendarLoading(true)
         setCalendarError('')
         setCalendarResult(null)
@@ -461,7 +461,7 @@ export default function EventDetailPage({
                 'Content-Type': 'application/json',
                 ...(adminPassword ? { 'x-admin-password': adminPassword } : {}),
             },
-            body: JSON.stringify({ selectedDate, startTime, timezone }),
+            body: JSON.stringify({ selectedDate, startTime, timezone, inviteId }),
         })
 
         const payload = await res.json()
@@ -1134,7 +1134,8 @@ export default function EventDetailPage({
                                                                             answer.preferred_start_time
                                                                                 ? answer.preferred_start_time.slice(0, 5)
                                                                                 : calendarTimeInput,
-                                                                            round.timezone || 'America/New_York'
+                                                                            round.timezone || 'America/New_York',
+                                                                            invite.id
                                                                         )}
                                                                         disabled={calendarLoading || (!answer.preferred_start_time && !calendarTimeInput)}
                                                                         style={{
