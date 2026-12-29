@@ -10,6 +10,7 @@ import {
     claimResponseForParticipant,
 } from '../../../../lib/participants'
 import { maybeSendAllRespondedSummary } from '../../../../lib/ownerNotifications'
+import { recordConfirmation } from '../../../../lib/timingCapture'
 import { todayDateString } from '../../../../lib/groups'
 
 export const dynamic = 'force-dynamic'
@@ -514,6 +515,11 @@ export async function POST(request, context) {
 
         if (updateError || !updated) {
             return Response.json({ error: 'Could not save your response.' }, { status: 500 })
+        }
+
+        // Confirmed saves only: autosaves send confirmed: false.
+        if (updates.confirmed) {
+            await recordConfirmation(supabaseAdmin, updated)
         }
 
         // Group polls: when every active member has a confirmed response,
