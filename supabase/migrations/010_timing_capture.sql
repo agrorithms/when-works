@@ -6,6 +6,8 @@
 --
 -- No backfill on purpose: earlier confirmations have no recorded time, and
 -- responses.created_at is when the person STARTED responding.
+--
+-- @verify exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'responses' and column_name = 'first_confirmed_at') and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'event_followups' and column_name = 'host_participant_id') and coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.response_confirmations')), false) and coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.event_invites')), false)
 
 -- 1. First confirmation: set once, never moved by later edits.
 ALTER TABLE responses
