@@ -16,6 +16,7 @@ npm run dev      # :3000
 npm run build
 npm run lint     # ESLint, next/core-web-vitals
 npm test         # Vitest (add a path to run one file)
+npm run db       # SQL on a named database: npm run db -- <staging|prod> <status|query|migrate|exec>
 ```
 
 Tests call the real API routes against an in-memory Postgres built from `supabase/migrations/` (`test/support/`). Only Resend, Google and sign-in are faked. Test through routes or the pure functions in `lib/`, not internals.
@@ -74,6 +75,8 @@ RESEND_API_KEY                    # Server-only, Resend transactional email
 RESEND_FROM_EMAIL                 # e.g. "When Works <notify@yourdomain>"
 ```
 
-SQL migrations live in `supabase/migrations/` (committed; the rest of `supabase/` is not) and are run manually in the Supabase SQL editor (see file headers for ordering constraints).
+SQL migrations live in `supabase/migrations/` (committed; the rest of `supabase/` is not) and are run with `npm run db -- <staging|prod> migrate <file>` (see file headers for ordering constraints). Each new one needs a `-- @verify <boolean SQL expression>` line. Never use `supabase db push`.
+
+Releases follow the `release` skill (`.claude/skills/release/`), which stops for the owner's approval before each merge and production change. End handoffs with its Release section.
 
 **Two Supabase projects since July 2026**: dev (local) and staging share one Supabase project; production uses a separate one. Test data never touches prod, but every migration must be run in BOTH projects — dev/staging first, prod when the code deploys there. Within each environment, additive migrations still run before the code that needs them deploys, and destructive drops still wait until the referencing code is gone.

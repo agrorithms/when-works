@@ -7,6 +7,8 @@
 -- Both are copied onto each automatic poll when the daily cron creates it
 -- (events.show_availability_counts / events.allow_plus_one). Changing them
 -- never touches a poll that already exists.
+--
+-- @verify exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'group_schedules' and column_name = 'show_availability_counts') and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'group_schedules' and column_name = 'allow_plus_one')
 
 ALTER TABLE group_schedules
   ADD COLUMN IF NOT EXISTS show_availability_counts BOOLEAN NOT NULL DEFAULT FALSE,
