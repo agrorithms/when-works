@@ -43,5 +43,9 @@ next-env.d.ts
 #supabase_sql
 /supabase_old_migrations/
 
-#claude
-.claude/
+/docs/handoffs/
+
+/scripts/
+
+#claude (skills are committed; personal settings are not)
+.claude/settings.local.json
